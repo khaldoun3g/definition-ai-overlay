@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Définition IA — Groq &amp; Gemini Flash-Lite</title>
+  <style>
+    * { box-sizing: border-box; min-width: 0; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #cfc5d8;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #1c1922;
+    }
+
+    .quick-bar {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      z-index: 200;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      background: rgba(247, 242, 251, 0.96);
+      padding: 8px;
+      border-radius: 16px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+    }
+    .quick-bar input {
+      flex: 1 1 180px;
+      border: 1px solid #d4cbe0;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 14px;
+      background: #fff;
+      direction: ltr;
+    }
+    .quick-bar button {
+      border: none;
+      border-radius: 10px;
+      padding: 8px 12px;
+      background: #6c4ce6;
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .sheet {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 86vh;
+      max-height: 94vh;
+      min-height: 280px;
+      background: #f7f2fb;
+      border-radius: 26px 26px 0 0;
+      box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.22);
+      display: flex;
+      flex-direction: column;
+      transform: translateY(0);
+      transition: transform 0.22s ease, height 0.22s ease;
+      z-index: 100;
+    }
+    .sheet.dragging { transition: none; }
+    .sheet.closed { transform: translateY(106%); pointer-events: none; }
+
+    .drag-zone {
+      padding: 10px 14px 8px;
+      touch-action: none;
+      user-select: none;
+      cursor: grab;
+      background: #f7f2fb;
+      border-radius: 26px 26px 0 0;
+      flex-shrink: 0;
+    }
+    .drag-handle {
+      width: 48px;
+      height: 5px;
+      border-radius: 999px;
+      background: #8c8299;
+      margin: 0 auto 10px;
+    }
+    .sheet-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      direction: ltr;
+      gap: 8px;
+    }
+    .sheet-actions { display: flex; gap: 8px; }
+    .circle-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: none;
+      background: #e8e0f0;
+      color: #1c1922;
+      font-size: 16px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .sheet-content {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 4px 16px 18px;
+    }
+    .word-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      direction: ltr;
+      text-align: left;
+    }
+    .word-head h2 {
+      margin: 0;
+      font-size: clamp(24px, 6vw, 34px);
+      letter-spacing: 0.03em;
+      overflow-wrap: anywhere;
+    }
+    .ipa {
+      background: #e8e0f0;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 13px;
+      color: #3f384a;
+      white-space: nowrap;
+    }
+
+    .ai-banner {
+      margin: 12px 0 10px;
+      background: #6c4ce6;
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: clamp(12px, 3.6vw, 15px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      touch-action: none;
+    }
+    .ai-banner span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .settings-box {
+      display: none;
+      background: #efe8f8;
+      border: 1px solid #d5c8e8;
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .settings-box.open { display: block; }
+    .settings-box label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      margin: 6px 0 4px;
+    }
+    .settings-box input[type="password"] {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid #c9bddb;
+      font-size: 13px;
+      direction: ltr;
+    }
+    .save-keys-btn {
+      margin-top: 10px;
+      width: 100%;
+      border: none;
+      border-radius: 10px;
+      padding: 9px;
+      background: #6c4ce6;
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .cache-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .cache-actions .save-keys-btn {
+      margin-top: 0;
+      background: #3f384a;
+    }
+
+    .ai-box {
+      background: #ede6f5;
+      border-radius: 16px;
+      padding: 14px 15px;
+      font-size: 15px;
+      line-height: 1.75;
+      overflow-wrap: anywhere;
+    }
+    .ai-box p { margin: 0 0 12px; }
+    .ai-box p:last-child { margin-bottom: 0; }
+
+    .pos-block {
+      margin-top: 16px;
+      padding-top: 12px;
+      border-top: 1px solid #dfd6ea;
+    }
+    .pos-tag {
+      background: #6c4ce6;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+      margin-left: 6px;
+    }
+
+    .sheet-footer {
+      display: flex;
+      gap: 8px;
+      padding: 10px 14px 14px;
+      background: #f7f2fb;
+      border-top: 1px solid #e3daee;
+      flex-shrink: 0;
+    }
+    .pill-btn {
+      flex: 1;
+      border: none;
+      border-radius: 999px;
+      padding: 11px 10px;
+      background: #e8e0f0;
+      color: #1c1922;
+      font-weight: 700;
+      font-size: clamp(12px, 3.4vw, 14px);
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  </style>
+</head>
+<body>
+  <div class="quick-bar">
+    <input id="phraseInput" type="text" placeholder="اكتب أو الصق عبارة إنجليزية..." />
+    <button id="explainBtn" type="button">شرح AI</button>
+    <button id="pasteExplainBtn" type="button" style="background:#2d7a5f;">📋 لصق وشرح</button>
+    <button id="openSheetBtn" type="button" style="background:#3f384a;">فتح</button>
+  </div>
+
+  <div class="sheet" id="aiSheet">
+    <div class="drag-zone" id="dragZone">
+      <div class="drag-handle"></div>
+      <div class="sheet-top">
+        <button class="circle-btn" id="closeTop" type="button" title="إغلاق">✕</button>
+        <div class="sheet-actions">
+          <button class="circle-btn" id="settingsBtn" type="button" title="إعدادات المفاتيح">⚙</button>
+          <button class="circle-btn" id="favBtn" type="button" title="حفظ">♡</button>
+          <button class="circle-btn" id="doneBtn" type="button" title="تم">✓</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="sheet-content" id="sheetContent">
+      <div class="word-head">
+        <h2 id="targetPhrase">hori·zons</h2>
+        <div class="ipa" id="ipaTag">UK /həˈraɪzn/</div>
+      </div>
+
+      <div class="ai-banner" id="bannerDrag">
+        <span id="providerLabel">✦ Définition IA (Groq &amp; Gemini Flash-Lite)</span>
+        <small id="cacheBadge">جاهز</small>
+      </div>
+
+      <div class="settings-box" id="settingsBox">
+        <label>مفتاح Groq API (يُحفظ محلياً في المتصفح)</label>
+        <input id="groqKeyInput" type="password" placeholder="gsk_..." />
+        <label>مفتاح Gemini API (احتياطي Flash-Lite)</label>
+        <input id="geminiKeyInput" type="password" placeholder="AIza..." />
+        <button class="save-keys-btn" id="saveKeysBtn" type="button">حفظ المفاتيح محلياً</button>
+        <div class="cache-actions">
+          <button class="save-keys-btn" id="exportCacheBtn" type="button">⬇ تصدير الكاش</button>
+          <button class="save-keys-btn" id="importCacheBtn" type="button">⬆ استيراد الكاش</button>
+        </div>
+        <input id="importCacheFile" type="file" accept="application/json" style="display:none;" />
+      </div>
+
+      <div class="ai-box" id="aiBody">
+        <p><b>✦ المعنى في السياق:</b><br>آفاق، مدى الإدراك، نطاق الخبرة أو الفكر.<br>- 'Broadens your horizons': يوسع آفاقك الروحية والفكرية.</p>
+        <p><b>✦ التركيبة والقاعدة اللغوية:</b><br>- (Noun, plural of horizon) - اسم جمع.<br>- 'broaden someone's horizons': تعبير اصطلاحي شائع: توسيع مدارك شخص ما.</p>
+        <p><b>✦ أمثلة إضافية:</b><br>'Travel broadens your horizons.' (السفر يوسع آفاقك ومدركاتك).<br>'Being up here on the mountain broadens your spiritual horizons.' (إن وجودك هنا على الجبل يوسع آفاقك الروحية).</p>
+      </div>
+
+      <div class="pos-block">
+        <div><span class="pos-tag">n.</span><strong>Nom</strong></div>
+        <p style="margin:8px 0 2px;">الأفق؛ خط الأفق</p>
+        <p style="margin:0; color:#5e566b; direction:ltr; text-align:left;">
+          the line at which the earth's surface and the sky appear to meet
+        </p>
+      </div>
+    </div>
+
+    <div class="sheet-footer">
+      <button class="pill-btn" id="toggleAi" type="button">✦ Masquer l'explication</button>
+      <button class="pill-btn" id="closeBottom" type="button">✕ Fermer</button>
+    </div>
+  </div>
+
+  <script>
+    const sheet = document.getElementById("aiSheet");
+    const aiBody = document.getElementById("aiBody");
+    const toggleAi = document.getElementById("toggleAi");
+    const targetPhrase = document.getElementById("targetPhrase");
+    const phraseInput = document.getElementById("phraseInput");
+    const providerLabel = document.getElementById("providerLabel");
+    const cacheBadge = document.getElementById("cacheBadge");
+    const settingsBox = document.getElementById("settingsBox");
+    const groqKeyInput = document.getElementById("groqKeyInput");
+    const geminiKeyInput = document.getElementById("geminiKeyInput");
+    const pasteExplainBtn = document.getElementById("pasteExplainBtn");
+    const exportCacheBtn = document.getElementById("exportCacheBtn");
+    const importCacheBtn = document.getElementById("importCacheBtn");
+    const importCacheFile = document.getElementById("importCacheFile");
+
+    const GROQ_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
+    const GEMINI_MODEL = "gemini-3.5-flash-lite";
+
+    groqKeyInput.value = localStorage.getItem("groq_api_key") || "";
+    geminiKeyInput.value = localStorage.getItem("gemini_api_key") || "";
+
+    document.getElementById("settingsBtn").onclick = () => {
+      settingsBox.classList.toggle("open");
+    };
+
+    document.getElementById("saveKeysBtn").onclick = () => {
+      localStorage.setItem("groq_api_key", groqKeyInput.value.trim());
+      localStorage.setItem("gemini_api_key", geminiKeyInput.value.trim());
+      settingsBox.classList.remove("open");
+      cacheBadge.textContent = "تم الحفظ";
+    };
+
+    const dragHandles = [document.getElementById("dragZone"), document.getElementById("bannerDrag")];
+    let startY = 0, startHeight = 0, currentOffset = 0, activeId = null, activeEl = null;
+
+    function startDrag(e, el) {
+      if (e.target.closest("button")) return;
+      activeId = e.pointerId;
+      activeEl = el;
+      el.setPointerCapture(activeId);
+      startY = e.clientY;
+      startHeight = sheet.getBoundingClientRect().height;
+      currentOffset = 0;
+      sheet.classList.add("dragging");
+    }
+
+    function moveDrag(e) {
+      if (e.pointerId !== activeId) return;
+      const delta = e.clientY - startY;
+      if (delta < 0) {
+        const maxH = window.innerHeight * 0.94;
+        sheet.style.transform = "translateY(0)";
+        sheet.style.height = Math.min(maxH, startHeight - delta) + "px";
+        currentOffset = 0;
+      } else {
+        currentOffset = delta;
+        sheet.style.transform = `translateY(${currentOffset}px)`;
+      }
+    }
+
+    function endDrag(e) {
+      if (e.pointerId !== activeId) return;
+      sheet.classList.remove("dragging");
+      if (currentOffset > 150) closeSheet();
+      else sheet.style.transform = "translateY(0)";
+      if (activeEl && activeEl.hasPointerCapture(activeId)) activeEl.releasePointerCapture(activeId);
+      activeId = null; activeEl = null; currentOffset = 0;
+    }
+
+    dragHandles.forEach((el) => {
+      el.addEventListener("pointerdown", (e) => startDrag(e, el));
+      el.addEventListener("pointermove", moveDrag);
+      el.addEventListener("pointerup", endDrag);
+      el.addEventListener("pointercancel", endDrag);
+    });
+
+    function closeSheet() {
+      sheet.classList.add("closed");
+      sheet.style.transform = "";
+    }
+    function openSheet() {
+      sheet.classList.remove("closed");
+      sheet.style.height = "86vh";
+      sheet.style.transform = "translateY(0)";
+    }
+
+    document.getElementById("closeTop").onclick = closeSheet;
+    document.getElementById("closeBottom").onclick = closeSheet;
+    document.getElementById("openSheetBtn").onclick = openSheet;
+
+    toggleAi.onclick = () => {
+      const hidden = aiBody.style.display === "none";
+      aiBody.style.display = hidden ? "block" : "none";
+      toggleAi.textContent = hidden ? "✦ Masquer l'explication" : "✦ Afficher l'explication";
+    };
+
+    function buildPrompt(phrase) {
+      return `اشرح العبارة الإنجليزية التالية باختصار ومنطق واضح بالعربية:\n"${phrase}"\nأعد النتيجة بصيغة HTML بسيطة تحتوي على 3 فقرات فقط:\n1) المعنى في السياق\n2) التركيبة والقاعدة اللغوية\n3) أمثلة إضافية مترجمة.`;
+    }
+
+    async function askGroq(phrase, key) {
+      for (const model of GROQ_MODELS) {
+        const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${key}`
+          },
+          body: JSON.stringify({
+            model,
+            temperature: 0.3,
+            messages: [{ role: "user", content: buildPrompt(phrase) }]
+          })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const text = data.choices?.[0]?.message?.content?.trim();
+          if (text) return { text, source: `Groq (${model})` };
+        }
+      }
+      throw new Error("Groq failed");
+    }
+
+    async function askGemini(phrase, key) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(key)}`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: buildPrompt(phrase) }] }]
+        })
+      });
+      if (!res.ok) throw new Error("Gemini failed");
+      const data = await res.json();
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      if (!text) throw new Error("Empty Gemini response");
+      return { text, source: `Gemini (${GEMINI_MODEL})` };
+    }
+
+    async function explainPhrase(rawPhrase) {
+      const phrase = (rawPhrase || "").trim();
+      if (!phrase) return;
+      openSheet();
+      targetPhrase.textContent = phrase;
+      aiBody.style.display = "block";
+      toggleAi.textContent = "✦ Masquer l'explication";
+
+      const cacheKey = "ai_cache_" + phrase.toLowerCase();
+      const cached = localStorage.getItem(cacheKey);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        aiBody.innerHTML = parsed.text;
+        providerLabel.textContent = `✦ Définition IA (${parsed.source})`;
+        cacheBadge.textContent = "كاش";
+        return;
+      }
+
+      const groqKey = localStorage.getItem("groq_api_key") || "";
+      const geminiKey = localStorage.getItem("gemini_api_key") || "";
+      if (!groqKey && !geminiKey) {
+        settingsBox.classList.add("open");
+        aiBody.innerHTML = "<p>أدخل مفتاح <b>Groq</b> أو <b>Gemini</b> من زر <b>⚙</b> بالأعلى أولاً.</p>";
+        return;
+      }
+
+      cacheBadge.textContent = "جاري الجلب...";
+      aiBody.innerHTML = "<p>⏳ جاري تحليل العبارة...</p>";
+
+      try {
+        let result;
+        if (groqKey) {
+          try {
+            result = await askGroq(phrase, groqKey);
+          } catch (_) {
+            if (!geminiKey) throw new Error("تعذر الاتصال بـ Groq ولا يوجد مفتاح Gemini احتياطي.");
+            result = await askGemini(phrase, geminiKey);
+          }
+        } else {
+          result = await askGemini(phrase, geminiKey);
+        }
+
+        const cleanHtml = result.text.replace(/```html|```/gi, "").trim();
+        aiBody.innerHTML = cleanHtml;
+        providerLabel.textContent = `✦ Définition IA (${result.source})`;
+        cacheBadge.textContent = "جديد";
+        localStorage.setItem(cacheKey, JSON.stringify({ text: cleanHtml, source: result.source }));
+      } catch (err) {
+        cacheBadge.textContent = "خطأ";
+        aiBody.innerHTML = `<p>تعذر جلب الشرح: ${err.message}</p>`;
+      }
+    }
+
+    pasteExplainBtn.onclick = async () => {
+      try {
+        const text = (await navigator.clipboard.readText()).trim();
+        if (!text) {
+          cacheBadge.textContent = "الحافظة فارغة";
+          return;
+        }
+        phraseInput.value = text;
+        await explainPhrase(text);
+      } catch (_) {
+        openSheet();
+        settingsBox.classList.remove("open");
+        phraseInput.focus();
+        cacheBadge.textContent = "الصق يدوياً";
+      }
+    };
+
+    exportCacheBtn.onclick = () => {
+      const entries = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith("ai_cache_")) {
+          entries[k] = localStorage.getItem(k);
+        }
+      }
+      const blob = new Blob(
+        [JSON.stringify({ exportedAt: new Date().toISOString(), entries }, null, 2)],
+        { type: "application/json" }
+      );
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "definition-ai-cache.json";
+      a.click();
+      URL.revokeObjectURL(url);
+      cacheBadge.textContent = `تم تصدير (${Object.keys(entries).length})`;
+    };
+
+    importCacheBtn.onclick = () => importCacheFile.click();
+    importCacheFile.onchange = async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        const entries = data.entries || {};
+        let count = 0;
+        for (const [k, v] of Object.entries(entries)) {
+          if (k.startsWith("ai_cache_") && typeof v === "string") {
+            localStorage.setItem(k, v);
+            count++;
+          }
+        }
+        cacheBadge.textContent = `تم استيراد (${count})`;
+      } catch (_) {
+        cacheBadge.textContent = "ملف غير صالح";
+      }
+      importCacheFile.value = "";
+    };
+
+    document.getElementById("explainBtn").onclick = () => explainPhrase(phraseInput.value);
+    phraseInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") explainPhrase(phraseInput.value);
+    });
+  </script>
+</body>
+</html>
