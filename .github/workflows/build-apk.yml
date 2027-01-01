@@ -1,3 +1,4 @@
+
 name: Build APK
 
 on:
@@ -16,11 +17,9 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - uses: android-actions/setup-android@v3
-
-      - name: Create Gradle wrapper & local.properties
+      - name: Prepare local.properties & Gradle wrapper
         run: |
-          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          echo "sdk.dir=${ANDROID_HOME:-/usr/local/lib/android/sdk}" > local.properties
           gradle wrapper --gradle-version 8.7 --distribution-type bin --no-daemon
 
       - name: Build Debug APK
