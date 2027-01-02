@@ -24,7 +24,7 @@ public class MainActivity extends Activity {
             startActivityForResult(intent, REQ_OVERLAY);
             return;
         }
-        launchOverlay();
+        startOverlayAndClose();
     }
 
     @Override
@@ -32,7 +32,7 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_OVERLAY) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)) {
-                launchOverlay();
+                startOverlayAndClose();
             } else {
                 Toast.makeText(this, "فعّل الظهور فوق التطبيقات أولاً", Toast.LENGTH_LONG).show();
                 finish();
@@ -40,12 +40,11 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void launchOverlay() {
+    private void startOverlayAndClose() {
         try {
             startService(new Intent(this, OverlayService.class));
-            Toast.makeText(this, "تم تشغيل الزر العائم", Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
-            Toast.makeText(this, "فشل التشغيل: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "تعذر تشغيل الخدمة: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
         finish();
     }
