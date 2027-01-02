@@ -6,10 +6,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.view.Gravity;
-import android.widget.Button;
-import android.widget.LinearLayout;
-import android.widget.TextView;
+import android.widget.Toast;
 
 public class MainActivity extends Activity {
 
@@ -19,26 +16,6 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setGravity(Gravity.CENTER);
-        layout.setPadding(48, 80, 48, 80);
-
-        TextView title = new TextView(this);
-        title.setText("Définition IA Overlay");
-        title.setTextSize(22f);
-        layout.addView(title);
-
-        Button startBtn = new Button(this);
-        startBtn.setText("تشغيل النافذة العائمة");
-        startBtn.setOnClickListener(v -> checkPermissionAndStart());
-        layout.addView(startBtn);
-
-        setContentView(layout);
-        checkPermissionAndStart();
-    }
-
-    private void checkPermissionAndStart() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
             Intent intent = new Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -47,7 +24,7 @@ public class MainActivity extends Activity {
             startActivityForResult(intent, REQ_OVERLAY);
             return;
         }
-        startOverlayServiceAndFinish();
+        launchOverlay();
     }
 
     @Override
@@ -55,15 +32,21 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_OVERLAY) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)) {
-                startOverlayServiceAndFinish();
+                launchOverlay();
             } else {
+                Toast.makeText(this, "فعّل الظهور فوق التطبيقات أولاً", Toast.LENGTH_LONG).show();
                 finish();
             }
         }
     }
 
-    private void startOverlayServiceAndFinish() {
-        startService(new Intent(this, OverlayService.class));
+    private void launchOverlay() {
+        try {
+            startService(new Intent(this, OverlayService.class));
+            Toast.makeText(this, "تم تشغيل الزر العائم", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "فشل التشغيل: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
         finish();
     }
 }
