@@ -14,12 +14,18 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 public class OverlayService extends Service {
+
+    private static final String EDGE_PACKAGE = "com.microsoft.emmx";
+    private static final String TRANCY_PACKAGE = "org.trancy.app";
 
     private WindowManager windowManager;
     private View bubbleView;
     private View sheetView;
+    private boolean isEdgeOpen = false;
+    private boolean isSheetOpen = false;
 
     @Override
     public void onCreate() {
@@ -30,33 +36,34 @@ public class OverlayService extends Service {
 
     private int overlayType() {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-            ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            : WindowManager.LayoutParams.TYPE_PHONE;
+                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                : WindowManager.LayoutParams.TYPE_PHONE;
     }
 
     private void showBubble() {
         TextView bubble = new TextView(this);
         bubble.setText("AI");
         bubble.setTextColor(0xFFFFFFFF);
-        bubble.setTextSize(16f);
-        bubble.setGravity(Gravity.CENTER);
-        bubble.setBackgroundColor(0xFF6C4CE6);
-        bubble.setPadding(36, 28, 36, 28);
+        bubble.setBackgroundColor(0xFF673AB7);
+        bubble.setPadding(36, 24, 36, 24);
 
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            overlayType(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                overlayType(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                PixelFormat.TRANSLUCENT
         );
         params.gravity = Gravity.TOP | Gravity.END;
         params.x = 24;
         params.y = 300;
 
         bubble.setOnTouchListener(new View.OnTouchListener() {
-            private int initialX, initialY;
-            private float touchX, touchY;
+            private int initialX;
+            private int initialY;
+            private float initialTouchX;
+            private float initialTouchY;
+            private long downTime;
             private boolean moved;
 
             @Override
@@ -65,20 +72,32 @@ public class OverlayService extends Service {
                     case MotionEvent.ACTION_DOWN:
                         initialX = params.x;
                         initialY = params.y;
-                        touchX = event.getRawX();
-                        touchY = event.getRawY();
+                        initialTouchX = event.getRawX();
+                        initialTouchY = event.getRawY();
+                        downTime = System.currentTimeMillis();
                         moved = false;
                         return true;
+
                     case MotionEvent.ACTION_MOVE:
-                        int dx = (int) (touchX - event.getRawX());
-                        int dy = (int) (event.getRawY() - touchY);
-                        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) moved = true;
-                        params.x = initialX + dx;
-                        params.y = initialY + dy;
-                        windowManager.updateViewLayout(bubble, params);
+                        int dx = (int) (initialTouchX - event.getRawX());
+                        int dy = (int) (event.getRawY() - initialTouchY);
+                        if (Math.abs(dx) > 12 || Math.abs(dy) > 12) {
+                            moved = true;
+                            params.x = initialX + dx;
+                            params.y = initialY - dy;
+                            if (bubbleView != null) {
+                                windowManager.updateViewLayout(bubbleView, params);
+                            }
+                        }
                         return true;
+
                     case MotionEvent.ACTION_UP:
-                        if (!moved) toggleSheet();
+                        long duration = System.currentTimeMillis() - downTime;
+                        if (!moved && duration >= 600) {
+                            toggleEdgeAndTrancy();
+                        } else if (!moved) {
+                            toggleSheet();
+                        }
                         return true;
                 }
                 return false;
@@ -89,57 +108,74 @@ public class OverlayService extends Service {
         windowManager.addView(bubbleView, params);
     }
 
+    private void toggleEdgeAndTrancy() {
+        String targetPackage = isEdgeOpen ? TRANCY_PACKAGE : EDGE_PACKAGE;
+        Intent intent = getPackageManager().getLaunchIntentForPackage(targetPackage);
+        if (intent != null) {
+            intent.addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK |
+                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+            );
+            startActivity(intent);
+            isEdgeOpen = !isEdgeOpen;
+        } else {
+            Toast.makeText(
+                    this,
+                    "التطبيق غير مثبت: " + targetPackage,
+                    Toast.LENGTH_SHORT
+            ).show();
+        }
+    }
+
     private void toggleSheet() {
-        if (sheetView != null) {
+        if (isSheetOpen && sheetView != null) {
             windowManager.removeView(sheetView);
             sheetView = null;
+            isSheetOpen = false;
             return;
         }
 
         LinearLayout container = new LinearLayout(this);
         container.setOrientation(LinearLayout.VERTICAL);
-        container.setBackgroundColor(0xFFF7F2FB);
-
-        TextView bar = new TextView(this);
-        bar.setText("إغلاق النافذة ✕");
-        bar.setTextColor(0xFFFFFFFF);
-        bar.setBackgroundColor(0xFF3F384A);
-        bar.setPadding(32, 24, 32, 24);
-        bar.setOnClickListener(v -> toggleSheet());
-        container.addView(bar);
+        container.setBackgroundColor(0xFFFFFFFF);
 
         WebView webView = new WebView(this);
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
-        settings.setAllowFileAccess(true);
         webView.setWebViewClient(new WebViewClient());
         webView.loadUrl("file:///android_asset/definition-ai.html");
 
         container.addView(webView, new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.MATCH_PARENT
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.MATCH_PARENT
         ));
 
-        int height = (int) (getResources().getDisplayMetrics().heightPixels * 0.78);
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            height,
-            overlayType(),
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-            PixelFormat.TRANSLUCENT
+                WindowManager.LayoutParams.MATCH_PARENT,
+                1200,
+                overlayType(),
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT
         );
         params.gravity = Gravity.BOTTOM;
 
         sheetView = container;
         windowManager.addView(sheetView, params);
+        isSheetOpen = true;
     }
 
     @Override
     public void onDestroy() {
-        if (bubbleView != null) windowManager.removeView(bubbleView);
-        if (sheetView != null) windowManager.removeView(sheetView);
         super.onDestroy();
+        if (bubbleView != null) {
+            windowManager.removeView(bubbleView);
+            bubbleView = null;
+        }
+        if (sheetView != null) {
+            windowManager.removeView(sheetView);
+            sheetView = null;
+        }
     }
 
     @Override
