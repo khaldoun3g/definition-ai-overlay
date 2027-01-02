@@ -24,7 +24,7 @@ public class MainActivity extends Activity {
             startActivityForResult(intent, REQ_OVERLAY);
             return;
         }
-        startOverlayAndClose();
+        startOverlayForeground();
     }
 
     @Override
@@ -32,7 +32,7 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_OVERLAY) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)) {
-                startOverlayAndClose();
+                startOverlayForeground();
             } else {
                 Toast.makeText(this, "فعّل الظهور فوق التطبيقات أولاً", Toast.LENGTH_LONG).show();
                 finish();
@@ -40,11 +40,16 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void startOverlayAndClose() {
+    private void startOverlayForeground() {
+        Intent serviceIntent = new Intent(this, OverlayService.class);
         try {
-            startService(new Intent(this, OverlayService.class));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(serviceIntent);
+            } else {
+                startService(serviceIntent);
+            }
         } catch (Exception e) {
-            Toast.makeText(this, "تعذر تشغيل الخدمة: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "فشل بدء الخدمة: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
         finish();
     }
