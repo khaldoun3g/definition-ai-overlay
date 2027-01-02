@@ -1,4 +1,4 @@
- package com.definition.overlay;
+package com.definition.overlay;
 
 import android.app.Service;
 import android.content.Intent;
@@ -12,7 +12,12 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.Toast;
 
 public class OverlayService extends Service {
@@ -21,84 +26,82 @@ public class OverlayService extends Service {
     private static final String TRANCY_PKG = "org.trancy.app";
 
     private WindowManager wm;
-    private Button bubble;
-    private String nextPkg = EDGE_PKG;
-    private boolean longTriggered = false;
+    private Button bubbleView;
+    private View sheetView;
+    private boolean isSheetOpen = false;
+    private String nextPackage = EDGE_PKG;
+    private boolean longPressFired = false;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (bubble == null) {
-            createBubble();
+        wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        if (bubbleView == null) {
+            showBubble();
         }
         return START_STICKY;
     }
 
-    private void createBubble() {
-        wm = (WindowManager) getSystemService(WINDOW_SERVICE);
-        bubble = new Button(this);
-        bubble.setText("AI");
-        bubble.setTextColor(Color.WHITE);
-        bubble.setBackgroundColor(Color.parseColor("#6D28D9"));
+    private void showBubble() {
+        bubbleView = new Button(this);
+        bubbleView.setText("AI");
+        bubbleView.setTextColor(Color.WHITE);
+        bubbleView.setBackgroundColor(Color.parseColor("#6D28D9"));
 
-        int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                : WindowManager.LayoutParams.TYPE_PHONE;
-
-        final WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+        WindowManager.LayoutParams params = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
-                type,
+                overlayType(),
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT
         );
         params.gravity = Gravity.TOP | Gravity.END;
-        params.x = 20;
-        params.y = 300;
+        params.x = 24;
+        params.y = 320;
 
         final Runnable longPressTask = new Runnable() {
             @Override
             public void run() {
-                longTriggered = true;
-                switchApp();
+                longPressFired = true;
+                toggleEdgeAndTrancy();
             }
         };
 
-        bubble.setOnTouchListener(new View.OnTouchListener() {
+        bubbleView.setOnTouchListener(new View.OnTouchListener() {
             private int startX, startY;
             private float downX, downY;
-            private boolean dragged;
+            private boolean moved;
 
             @Override
-            public boolean onTouch(View v, MotionEvent e) {
-                switch (e.getAction()) {
+            public boolean onTouch(View v, MotionEvent event) {
+                switch (event.getAction()) {
                     case MotionEvent.ACTION_DOWN:
-                        dragged = false;
-                        longTriggered = false;
+                        moved = false;
+                        longPressFired = false;
                         startX = params.x;
                         startY = params.y;
-                        downX = e.getRawX();
-                        downY = e.getRawY();
+                        downX = event.getRawX();
+                        downY = event.getRawY();
                         handler.postDelayed(longPressTask, 600);
                         return true;
 
                     case MotionEvent.ACTION_MOVE:
-                        int dx = (int) (downX - e.getRawX());
-                        int dy = (int) (e.getRawY() - downY);
+                        int dx = (int) (downX - event.getRawX());
+                        int dy = (int) (event.getRawY() - downY);
                         if (Math.abs(dx) > 14 || Math.abs(dy) > 14) {
-                            dragged = true;
+                            moved = true;
                             handler.removeCallbacks(longPressTask);
                             params.x = startX + dx;
                             params.y = startY - dy;
-                            wm.updateViewLayout(bubble, params);
+                            wm.updateViewLayout(bubbleView, params);
                         }
                         return true;
 
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
                         handler.removeCallbacks(longPressTask);
-                        if (!dragged && !longTriggered) {
-                            openMain();
+                        if (!moved && !longPressFired) {
+                            toggleSheet();
                         }
                         return true;
                 }
@@ -107,41 +110,104 @@ public class OverlayService extends Service {
         });
 
         try {
-            wm.addView(bubble, params);
-        } catch (Exception ex) {
-            Toast.makeText(this, "تعذر إظهار الزر: " + ex.getMessage(), Toast.LENGTH_LONG).show();
+            wm.addView(bubbleView, params);
+        } catch (Exception e) {
+            Toast.makeText(this, "تعذر إضافة الزر: " + e.getMessage(), Toast.LENGTH_LONG).show();
             stopSelf();
         }
     }
 
-    private void switchApp() {
-        Intent launch = getPackageManager().getLaunchIntentForPackage(nextPkg);
+    private int overlayType() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            return WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
+        }
+        return WindowManager.LayoutParams.TYPE_PHONE;
+    }
+
+    private void toggleEdgeAndTrancy() {
+        String target = nextPackage;
+        Intent launch = getPackageManager().getLaunchIntentForPackage(target);
         if (launch != null) {
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(launch);
-            Toast.makeText(this, EDGE_PKG.equals(nextPkg) ? "Edge" : "Trancy", Toast.LENGTH_SHORT).show();
-            nextPkg = EDGE_PKG.equals(nextPkg) ? TRANCY_PKG : EDGE_PKG;
+            Toast.makeText(this, EDGE_PKG.equals(target) ? "Edge" : "Trancy", Toast.LENGTH_SHORT).show();
+            nextPackage = EDGE_PKG.equals(target) ? TRANCY_PKG : EDGE_PKG;
         } else {
-            Toast.makeText(this, "غير مثبت: " + nextPkg, Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "غير مثبت: " + target, Toast.LENGTH_SHORT).show();
         }
     }
 
-    private void openMain() {
-        Intent i = new Intent(this, MainActivity.class);
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        startActivity(i);
+    private void toggleSheet() {
+        if (isSheetOpen && sheetView != null) {
+            try {
+                wm.removeView(sheetView);
+            } catch (Exception ignored) {
+            }
+            sheetView = null;
+            isSheetOpen = false;
+            return;
+        }
+
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setBackgroundColor(0xFFFFFFFF);
+
+        Button closeBtn = new Button(this);
+        closeBtn.setText("إغلاق");
+        closeBtn.setOnClickListener(v -> toggleSheet());
+        container.addView(closeBtn, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+        ));
+
+        WebView webView = new WebView(this);
+        WebSettings settings = webView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        webView.setWebViewClient(new WebViewClient());
+        webView.loadUrl("file:///android_asset/definition.html");
+
+        container.addView(webView, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.MATCH_PARENT
+        ));
+
+        WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                1200,
+                overlayType(),
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT
+        );
+        params.gravity = Gravity.BOTTOM;
+
+        try {
+            sheetView = container;
+            wm.addView(sheetView, params);
+            isSheetOpen = true;
+        } catch (Exception e) {
+            Toast.makeText(this, "تعذر فتح النافذة: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
     }
 
     @Override
     public void onDestroy() {
         handler.removeCallbacksAndMessages(null);
-        if (bubble != null && wm != null) {
+        if (bubbleView != null && wm != null) {
             try {
-                wm.removeView(bubble);
+                wm.removeView(bubbleView);
             } catch (Exception ignored) {
             }
-            bubble = null;
+            bubbleView = null;
         }
+        if (sheetView != null && wm != null) {
+            try {
+                wm.removeView(sheetView);
+            } catch (Exception ignored) {
+            }
+            sheetView = null;
+        }
+        isSheetOpen = false;
         super.onDestroy();
     }
 
