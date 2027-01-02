@@ -1,5 +1,8 @@
 package com.definition.overlay;
 
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Intent;
 import android.graphics.Color;
@@ -16,12 +19,13 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 
 public class OverlayService extends Service {
 
+    private static final String CHANNEL_ID = "overlay_channel";
+    private static final int NOTIF_ID = 101;
     private static final String EDGE_PKG = "com.microsoft.emmx";
     private static final String TRANCY_PKG = "org.trancy.app";
 
@@ -34,8 +38,41 @@ public class OverlayService extends Service {
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     @Override
-    public int onStartCommand(Intent intent, int flags, int startId) {
+    public void onCreate() {
+        super.onCreate();
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        enterForeground();
+    }
+
+    private void enterForeground() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = new NotificationChannel(
+                    CHANNEL_ID,
+                    "Overlay Service",
+                    NotificationManager.IMPORTANCE_LOW
+            );
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm != null) {
+                nm.createNotificationChannel(channel);
+            }
+        }
+
+        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? new Notification.Builder(this, CHANNEL_ID)
+                : new Notification.Builder(this);
+
+        Notification notification = builder
+                .setContentTitle("Définition IA")
+                .setContentText("الزر العائم نشط")
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .build();
+
+        startForeground(NOTIF_ID, notification);
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        enterForeground();
         if (bubbleView == null) {
             showBubble();
         }
